@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 const CATS = [5, 4, 8, 3, 5], ADMIN = "safe";
 const enc = new TextEncoder();
+const CHUNK = 1 << 20, MAX = 20 * CHUNK, TYPES = ["image/jpeg", "video/mp4", "video/quicktime", "video/webm"];
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
 const hash = async (pw, salt) => hex(await crypto.subtle.deriveBits(
   { name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 100000 },
@@ -12,6 +13,36 @@ export class Store extends DurableObject {
   async run(b, token, ip) {
     try { return await this.act(b, token, ip); }
     catch (e) { return { status: e.status || 500, body: { error: e.status ? e.message : "ระบบผิดพลาด" } }; }
+  }
+  async who(token) {
+    const s = token && await this.ctx.storage.get("s:" + token);
+    if (!s || s.exp < Date.now()) return null;
+    return s.key === ADMIN ? { name: "Safe", role: "admin" } : await this.ctx.storage.get("u:" + s.key);
+  }
+  async putMedia(token, id, type, buf) {
+    const db = this.ctx.storage, me = await this.who(token), d = id.startsWith("d:") && await db.get(id);
+    if (!me || !d || d.by !== me.name.toLowerCase() || d.status !== "wait" || d.media) return 403;
+    if (!TYPES.includes(type) || !buf.byteLength || buf.byteLength > MAX) return 400;
+    for (let i = 0; i * CHUNK < buf.byteLength; i++) await db.put(`m:${id}:${i}`, buf.slice(i * CHUNK, (i + 1) * CHUNK));
+    d.media = { type, size: buf.byteLength }; await db.put(id, d); return 200;
+  }
+  async getMedia(token, id, range) {
+    const db = this.ctx.storage, me = await this.who(token), d = me && id.startsWith("d:") && await db.get(id);
+    if (!d?.media || (me.role === "student" && d.by !== me.name.toLowerCase())) return null;
+    const { type, size } = d.media, m = /^bytes=(\d*)-(\d*)$/.exec(range || "");
+    let a = 0, z = size - 1;
+    if (m && m[1]) { a = +m[1]; if (m[2]) z = Math.min(+m[2], z); } else if (m && m[2]) a = Math.max(0, size - +m[2]);
+    if (a > z) return null;
+    const out = new Uint8Array(z - a + 1);
+    for (let i = Math.floor(a / CHUNK); i * CHUNK <= z; i++) {
+      const c = new Uint8Array(await db.get(`m:${id}:${i}`)), from = Math.max(a - i * CHUNK, 0);
+      out.set(c.subarray(from, z - i * CHUNK + 1), i * CHUNK + from - a);
+    }
+    return { type, size, a, z, partial: !!m, body: out };
+  }
+  async dropDeed(id) {
+    await this.ctx.storage.delete(id);
+    for (const k of (await this.ctx.storage.list({ prefix: `m:${id}:` })).keys()) await this.ctx.storage.delete(k);
   }
   async act(b, token, ip) {
     const db = this.ctx.storage, ok = (body = {}, cookie) => ({ status: 200, body, cookie });
@@ -42,8 +73,7 @@ export class Store extends DurableObject {
       await db.put("s:" + t, { key, exp: Date.now() + 288e5 });
       return ok({}, t);
     }
-    const s = token && await db.get("s:" + token);
-    const me = s && s.exp > Date.now() && (s.key === ADMIN ? { name: "Safe", role: "admin" } : await db.get("u:" + s.key));
+    const me = await this.who(token);
     if (!me) fail("กรุณาเข้าสู่ระบบ", 401);
     const mine = me.name.toLowerCase(), staff = me.role !== "student", admin = me.role === "admin";
     const cap = await db.get("cap") || 20;
@@ -58,9 +88,15 @@ export class Store extends DurableObject {
       case "submit": {
         const what = String(b.what || "").trim().slice(0, 200), cat = Number(b.cat), lv = Number(b.lv);
         if (me.role !== "student" || !what || !(cat in CATS) || ![1, 1.5, 2].includes(lv)) fail("ข้อมูลไม่ถูกต้อง");
+        if ((await deeds()).filter(d => d.by === mine && d.date === today()).length >= 5) fail("ส่งได้วันละไม่เกิน 5 รายการ", 429);
         const id = `d:${Date.now()}-${crypto.randomUUID().slice(0, 6)}`;
-        await db.put(id, { id, by: mine, name: me.name, room: me.room, what, cat, lv, date: today(), status: "wait", points: 0 });
-        return ok();
+        await db.put(id, { id, by: mine, name: me.name, room: me.room, what, where: String(b.where || "").trim().slice(0, 80), cat, lv, date: today(), status: "wait", points: 0 });
+        return ok({ id });
+      }
+      case "cancel": {
+        const d = String(b.id).startsWith("d:") && await db.get(b.id);
+        if (!d || d.by !== mine || d.status !== "wait" || d.media) fail("ยกเลิกไม่ได้", 403);
+        await this.dropDeed(d.id); return ok();
       }
       case "decide": {
         const d = staff && await db.get(String(b.id));
@@ -80,7 +116,7 @@ export class Store extends DurableObject {
       if (!u || pw.length < 8) fail("รหัสต้องมีอย่างน้อย 8 ตัว");
       u.salt = crypto.randomUUID(); u.hash = await hash(pw, u.salt); await db.put("u:" + key, u);
     }
-    else if (b.action === "delDeed" && String(b.id).startsWith("d:")) await db.delete(b.id);
+    else if (b.action === "delDeed" && String(b.id).startsWith("d:")) await this.dropDeed(b.id);
     else if (b.action === "setCap" && b.cap >= 1 && b.cap <= 100) await db.put("cap", Math.floor(b.cap));
     else fail("คำสั่งไม่ถูกต้อง");
     if (b.action === "delUser" || b.action === "resetPw")
@@ -91,11 +127,24 @@ export class Store extends DurableObject {
 
 export default {
   async fetch(req, env) {
-    if (new URL(req.url).pathname !== "/api") return env.ASSETS ? env.ASSETS.fetch(req) : new Response("Not found", { status: 404 });
+    const url = new URL(req.url), token = req.headers.get("cookie")?.match(/(?:^|; )s=([\w-]+)/)?.[1];
+    const store = () => env.STORE.get(env.STORE.idFromName("main"));
+    if (url.pathname === "/media") {
+      const id = url.searchParams.get("id") || "";
+      if (req.method === "PUT") {
+        if (!token || +req.headers.get("content-length") > MAX) return new Response("", { status: 413 });
+        return new Response("", { status: await store().putMedia(token, id, req.headers.get("content-type"), await req.arrayBuffer()) });
+      }
+      const m = await store().getMedia(token, id, req.headers.get("range"));
+      if (!m) return new Response("Not found", { status: 404 });
+      return new Response(m.body, { status: m.partial ? 206 : 200, headers: {
+        "content-type": m.type, "accept-ranges": "bytes", "cache-control": "private, no-store", "x-content-type-options": "nosniff",
+        ...(m.partial && { "content-range": `bytes ${m.a}-${m.z}/${m.size}` }) } });
+    }
+    if (url.pathname !== "/api") return env.ASSETS ? env.ASSETS.fetch(req) : new Response("Not found", { status: 404 });
     if (req.method !== "POST" || !req.headers.get("content-type")?.startsWith("application/json")) return new Response("Bad request", { status: 400 });
     const body = await req.json().catch(() => ({}));
-    const token = req.headers.get("cookie")?.match(/(?:^|; )s=([\w-]+)/)?.[1];
-    const r = await env.STORE.get(env.STORE.idFromName("main")).run(body || {}, token, req.headers.get("cf-connecting-ip") || "local");
+    const r = await store().run(body || {}, token, req.headers.get("cf-connecting-ip") || "local");
     const res = Response.json(r.body, { status: r.status });
     if (r.cookie !== undefined) res.headers.set("set-cookie", `s=${r.cookie}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${r.cookie ? 28800 : 0}`);
     return res;
