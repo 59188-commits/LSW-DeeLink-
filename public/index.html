@@ -22,6 +22,7 @@ nav button{flex:1}nav button[aria-pressed=true]{background:var(--ink);color:#fff
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 form{display:grid;gap:10px}
 img,video{display:block;max-width:100%;max-height:260px;margin-top:8px;border-radius:8px}
+img.badge{display:inline-block;width:56px;height:56px;margin:0 8px 0 0;vertical-align:middle}
 .row{background:var(--sheet);border-bottom:1px solid var(--line);padding:12px;display:flex;justify-content:space-between;gap:12px}
 .row small{display:block;color:var(--mute)}
 .pt{font-weight:700;color:var(--green);white-space:nowrap}
@@ -95,10 +96,10 @@ async function load(){
   $("#cap").value=s.cap;
   $("#list").innerHTML=[...deeds].reverse().map(d=>`<div class="row"><div><b>${esc(d.what)}</b><small>${esc(d.name)} ${esc(d.room)}, ${CATS[d.cat]}, ${d.date}${d.where?", "+esc(d.where):""}</small>${media(d)}<small>${LABEL[d.status]}${d.reason?": "+esc(d.reason):""}</small><div class="acts">${staff&&d.status==="wait"?`<button class="main" data-a="ok" data-id="${d.id}">อนุมัติ</button><button data-a="no" data-id="${d.id}">ตีกลับ</button>`:""}${admin?`<button data-a="del" data-id="${d.id}">ลบ</button>`:""}</div></div><span class="pt">${d.points}</span></div>`).join("")||'<p class="empty">ยังไม่มีรายการ</p>';
   const r=s.rank;$("#myrank").hidden=!r;
-  if(r){const T=[[0,"🌱 เมล็ดพันธุ์"],[50,"🌿 ต้นกล้า"],[150,"🌳 ต้นไม้"],[300,"🥈 เงาร่มเย็น"],[500,"🏆 ต้นแบบความดี"]],i=T.findLastIndex(t=>r.total>=t[0]),n=T[i+1];
+  if(r){const T=[[0,"เมล็ดพันธุ์"],[50,"ต้นกล้า"],[150,"ต้นไม้"],[300,"เงาร่มเย็น"],[500,"ต้นแบบความดี"]],i=T.findLastIndex(t=>r.total>=t[0]),n=T[i+1];
     const line=(a,b)=>`<div class="row"><b>${a}</b><span class="pt">${b}</span></div>`;
     $("#total").textContent=r.total+" แต้ม";
-    $("#mr").innerHTML=line(T[i][1],n?`อีก ${n[0]-r.total} แต้มถึง ${n[1]}`:"ระดับสูงสุด")+line("อันดับทั้งโรงเรียน",`${r.pos} / ${r.count}`)+line("อันดับในห้อง",`${r.inRoom} / ${r.mates}`)+line("ห้องของฉัน",r.roomTotal?`อันดับ ${r.roomPos} (${r.roomTotal} แต้ม)`:"ยังไม่มีแต้ม")}
+    $("#mr").innerHTML=line(`<img class="badge" src="/ranks/${i+1}.svg" alt=""> ${T[i][1]}`,n?`อีก ${n[0]-r.total} แต้มถึง ${n[1]}`:"ระดับสูงสุด")+line("อันดับทั้งโรงเรียน",`${r.pos} / ${r.count}`)+line("อันดับในห้อง",`${r.inRoom} / ${r.mates}`)+line("ห้องของฉัน",r.roomTotal?`อันดับ ${r.roomPos} (${r.roomTotal} แต้ม)`:"ยังไม่มีแต้ม")}
   $("#rank").innerHTML=s.rooms.slice(0,10).map(x=>`<div class="row"><b>${x.pos}. ${esc(x.room)}</b><span class="pt">${x.p} แต้ม</span></div>`).join("")||'<p class="empty">ยังไม่มีแต้ม</p>';
   $("#users").innerHTML=users.map(u=>`<div class="row"><div><b>${esc(u.name)}</b><small>${u.role==="teacher"?"ครู":"นักเรียน "+esc(u.room)}</small></div><div><button data-a="pw" data-n="${esc(u.name)}">ตั้งรหัสใหม่</button> <button data-a="rm" data-n="${esc(u.name)}">ลบ</button></div></div>`).join("");
 }
