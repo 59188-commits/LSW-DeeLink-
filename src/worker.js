@@ -19,9 +19,10 @@ export class Store extends DurableObject {
     const newUser = async (role, room) => {
       if (name.length < 2 || name.length > 30) fail("ชื่อต้องยาว 2-30 ตัว");
       if (pw.length < 8 || pw.length > 64) fail("รหัสต้องมีอย่างน้อย 8 ตัว");
+      if (role === "student" && !/^ม\.([1-3]\/([1-9]|1[01])|[4-6]\/([1-9]|1[0-2]))$/.test(room)) fail("กรุณาเลือกชั้นและห้อง");
       if (key === ADMIN || await db.get("u:" + key)) fail("ชื่อนี้ใช้ไม่ได้");
       const salt = crypto.randomUUID();
-      await db.put("u:" + key, { name, role, room: String(room || "").slice(0, 10), salt, hash: await hash(pw, salt) });
+      await db.put("u:" + key, { name, role, room: role === "student" ? room : "", salt, hash: await hash(pw, salt) });
     };
     if (b.action === "register") { await newUser("student", b.room); return ok(); }
     if (b.action === "login") {

@@ -37,9 +37,13 @@ form{display:grid;gap:10px}
 <input id="ln" required maxlength="30" placeholder="ชื่อผู้ใช้" autocomplete="username">
 <input id="lp" type="password" required placeholder="รหัสผ่าน" autocomplete="current-password">
 <button class="main">เข้าสู่ระบบ</button>
-<h2>นักเรียนสมัครใหม่ (รหัส 8 ตัวขึ้นไป)</h2>
-<select id="lr" aria-label="ห้อง"></select>
-<button type="button" id="reg">สมัครด้วยชื่อและรหัสด้านบน</button>
+<button type="button" id="toReg">สมัครสมาชิกนักเรียน</button>
+</form>
+<form id="signup" hidden><h2>สมัครสมาชิกนักเรียน</h2>
+<input id="rn" required minlength="2" maxlength="30" placeholder="ชื่อผู้ใช้">
+<input id="rp" type="password" required minlength="8" placeholder="รหัส 8 ตัวขึ้นไป" autocomplete="new-password">
+<select id="lr" required aria-label="ชั้นและห้อง"></select>
+<button class="main">สมัคร</button><button type="button" id="back">กลับ</button>
 </form>
 <div id="app" hidden>
 <p><button id="out">ออกจากระบบ</button></p>
@@ -53,6 +57,7 @@ form{display:grid;gap:10px}
 <section id="admin" hidden><h2>แอดมิน: เพิ่มบัญชี</h2>
 <form id="add"><select id="ar" aria-label="บทบาท"><option value="teacher">ครู</option><option value="student">นักเรียน</option></select>
 <input id="an" required maxlength="30" placeholder="ชื่อผู้ใช้"><input id="ap" required minlength="8" placeholder="รหัส 8 ตัวขึ้นไป">
+<select id="arm" aria-label="ชั้นและห้อง (นักเรียน)"></select>
 <button class="main">เพิ่มบัญชี</button></form>
 <h2>เพดานแต้มต่อวัน</h2><form id="capf"><input id="cap" type="number" min="1" max="100" required><button>บันทึก</button></form>
 <h2>บัญชีทั้งหมด</h2><div id="users"></div></section>
@@ -61,7 +66,7 @@ form{display:grid;gap:10px}
 <script>
 const CATS=["จิตอาสา","รักษาความสะอาด","ซื่อสัตย์","วิชาการ","สิ่งแวดล้อม"],LABEL={wait:"รอครูตรวจ",ok:"อนุมัติแล้ว",no:"ตีกลับ"};
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
-$("#lr").innerHTML=[1,2,3,4,5,6].flatMap(l=>Array.from({length:15},(_,r)=>`<option>ม.${l}/${r+1}</option>`)).join("");
+$("#lr").innerHTML=$("#arm").innerHTML='<option value="">เลือกชั้น/ห้อง</option>'+[1,2,3,4,5,6].flatMap(l=>Array.from({length:l<4?11:12},(_,r)=>`<option>ม.${l}/${r+1}</option>`)).join("");
 $("#cat").innerHTML=CATS.map((c,i)=>`<option value="${i}">${c}</option>`).join("");
 async function api(action,data={}){
   const r=await fetch("/api",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,...data})});
@@ -69,9 +74,9 @@ async function api(action,data={}){
   if(!r.ok)throw new Error(j.error||"ผิดพลาด");return j;
 }
 async function load(){
-  let s;try{s=await api("state")}catch{$("#login").hidden=false;$("#app").hidden=true;$("#who").textContent="สมุดความดี";$("#total").textContent="";return}
+  let s;try{s=await api("state")}catch{$("#login").hidden=!$("#signup").hidden;$("#app").hidden=true;$("#who").textContent="สมุดความดี";$("#total").textContent="";return}
   const {me,deeds,users}=s,staff=me.role!=="student",admin=me.role==="admin";
-  $("#login").hidden=true;$("#app").hidden=false;$("#student").hidden=staff;$("#staff").hidden=!staff;$("#admin").hidden=!admin;
+  $("#login").hidden=$("#signup").hidden=true;$("#app").hidden=false;$("#student").hidden=staff;$("#staff").hidden=!staff;$("#admin").hidden=!admin;
   $("#who").textContent=me.name+" · "+{student:"นักเรียน",teacher:"ครู",admin:"แอดมิน"}[me.role];
   $("#total").textContent=staff?"":deeds.reduce((a,d)=>a+d.points,0)+" แต้ม";
   $("#cap").value=s.cap;
@@ -83,10 +88,12 @@ async function load(){
 const run=async(fn,done="")=>{try{await fn();$("#msg").textContent=done;await load()}catch(e){$("#msg").textContent=e.message}};
 const creds=()=>({name:$("#ln").value,password:$("#lp").value});
 $("#login").onsubmit=e=>{e.preventDefault();run(async()=>{await api("login",creds());$("#lp").value=""})};
-$("#reg").onclick=()=>run(()=>api("register",{...creds(),room:$("#lr").value}),"สมัครแล้ว กดเข้าสู่ระบบ");
+const page=reg=>{$("#signup").hidden=!reg;$("#login").hidden=reg;$("#msg").textContent=""};
+$("#toReg").onclick=()=>page(true);$("#back").onclick=()=>page(false);
+$("#signup").onsubmit=e=>{e.preventDefault();run(async()=>{const c={name:$("#rn").value,password:$("#rp").value};await api("register",{...c,room:$("#lr").value});await api("login",c);e.target.reset();e.target.hidden=true})};
 $("#out").onclick=()=>run(()=>api("logout"));
 $("#f").onsubmit=e=>{e.preventDefault();run(async()=>{await api("submit",{what:$("#what").value,cat:+$("#cat").value,lv:+$("#lv").value});$("#what").value=""},"ส่งแล้ว")};
-$("#add").onsubmit=e=>{e.preventDefault();run(async()=>{await api("addUser",{role:$("#ar").value,name:$("#an").value,password:$("#ap").value});e.target.reset()},"เพิ่มแล้ว")};
+$("#add").onsubmit=e=>{e.preventDefault();run(async()=>{await api("addUser",{role:$("#ar").value,name:$("#an").value,room:$("#arm").value,password:$("#ap").value});e.target.reset()},"เพิ่มแล้ว")};
 $("#capf").onsubmit=e=>{e.preventDefault();run(()=>api("setCap",{cap:+$("#cap").value}),"บันทึกแล้ว")};
 $("#app").addEventListener("click",e=>{const {a,id,n}=e.target.dataset;if(!a)return;
   if(a==="ok")run(()=>api("decide",{id,approve:true}));
