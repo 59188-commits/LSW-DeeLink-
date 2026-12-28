@@ -1,5 +1,7 @@
 # LSW DeeLink
 
-เวอร์ชันสาธิต เปิด public/index.html ได้เลย ข้อมูลเก็บในเครื่อง (localStorage) การสลับบทบาทไม่ใช่การล็อกอิน
+Cloudflare Worker + Durable Object
 
-ยังไม่มี: ล็อกอิน, ฐานข้อมูลกลาง, แนบรูป, AI จริง (ตอนนี้จับคำสำคัญใน suggest())
+- ตั้ง Secret `ADMIN_PASSWORD` ใน Cloudflare (ห้ามใส่ในโค้ด) ชื่อแอดมิน: Safe
+- นักเรียนสมัครเอง ครูให้แอดมินเพิ่ม
+- ทดสอบ: npx wrangler dev

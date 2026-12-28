@@ -30,90 +30,72 @@ form{display:grid;gap:10px}
 </style>
 </head>
 <body>
-<header><div><h1>LSW DeeLink</h1><p>แต้มความดีของฉัน</p><p class="total" id="total">0</p></div></header>
+<header><div><h1>LSW DeeLink</h1><p id="who">สมุดความดี</p><p class="total" id="total"></p></div></header>
 <main>
-<p class="note">เวอร์ชันสาธิต: ข้อมูลเก็บในเครื่องนี้เท่านั้น ยังไม่มีล็อกอิน ห้ามกรอกข้อมูลนักเรียนจริง</p>
-<nav aria-label="บทบาท">
-<button data-v="student" aria-pressed="true">นักเรียน</button>
-<button data-v="teacher" aria-pressed="false">ครู</button>
-<button data-v="board" aria-pressed="false">สรุป</button>
-</nav>
-
-<section id="student">
-<h2>ส่งความดี</h2>
-<form id="f">
-<input id="name" required maxlength="40" placeholder="ชื่อเล่น (สมมติ)">
-<select id="room" aria-label="ห้อง"></select>
-<textarea id="what" required maxlength="200" rows="3" placeholder="ทำอะไรมา เช่น ช่วยเก็บขยะหลังกีฬาสี"></textarea>
-<select id="cat" aria-label="หมวดความดี"></select>
-<select id="lv" aria-label="ระดับ"><option value="1">ทำคนเดียวครั้งสั้นๆ (×1)</option><option value="1.5">ใช้เวลาหรือแรงมาก (×1.5)</option><option value="2">ส่งผลต่อส่วนรวมชัดเจน (×2)</option></select>
-<p class="note" id="hint"></p>
-<button class="main">ส่งให้ครูตรวจ</button>
+<p class="note" id="msg" role="status"></p>
+<form id="login">
+<input id="ln" required maxlength="30" placeholder="ชื่อผู้ใช้" autocomplete="username">
+<input id="lp" type="password" required placeholder="รหัสผ่าน" autocomplete="current-password">
+<button class="main">เข้าสู่ระบบ</button>
+<h2>นักเรียนสมัครใหม่ (รหัส 8 ตัวขึ้นไป)</h2>
+<select id="lr" aria-label="ห้อง"></select>
+<button type="button" id="reg">สมัครด้วยชื่อและรหัสด้านบน</button>
 </form>
-<h2>สมุดความดี</h2>
-<div id="mine"></div>
-</section>
-
-<section id="teacher" hidden>
-<h2>รอครูตรวจ</h2>
-<div id="queue"></div>
-</section>
-
-<section id="board" hidden>
-<h2>แต้มรายห้อง</h2>
-<div id="rank"></div>
-<p style="margin-top:12px"><button id="csv">ดาวน์โหลด CSV</button></p>
-</section>
+<div id="app" hidden>
+<p><button id="out">ออกจากระบบ</button></p>
+<section id="student" hidden><h2>ส่งความดี</h2>
+<form id="f"><textarea id="what" required maxlength="200" rows="3" placeholder="ทำอะไรมา"></textarea>
+<select id="cat" aria-label="หมวด"></select>
+<select id="lv" aria-label="ระดับ"><option value="1">ทั่วไป (×1)</option><option value="1.5">ใช้แรงมาก (×1.5)</option><option value="2">ส่งผลต่อส่วนรวม (×2)</option></select>
+<button class="main">ส่งให้ครูตรวจ</button></form></section>
+<h2>รายการความดี</h2><div id="list"></div>
+<section id="staff" hidden><h2>แต้มรายห้อง</h2><div id="rank"></div></section>
+<section id="admin" hidden><h2>แอดมิน: เพิ่มบัญชี</h2>
+<form id="add"><select id="ar" aria-label="บทบาท"><option value="teacher">ครู</option><option value="student">นักเรียน</option></select>
+<input id="an" required maxlength="30" placeholder="ชื่อผู้ใช้"><input id="ap" required minlength="8" placeholder="รหัส 8 ตัวขึ้นไป">
+<button class="main">เพิ่มบัญชี</button></form>
+<h2>เพดานแต้มต่อวัน</h2><form id="capf"><input id="cap" type="number" min="1" max="100" required><button>บันทึก</button></form>
+<h2>บัญชีทั้งหมด</h2><div id="users"></div></section>
+</div>
 </main>
 <script>
-const CATS=[["จิตอาสา",5,"อาสา ช่วยงาน ช่วยครู ช่วยเพื่อน"],["รักษาความสะอาด",4,"ขยะ กวาด ล้าง ทำความสะอาด"],["ซื่อสัตย์",8,"เก็บได้ คืนเจ้าของ กระเป๋า เงิน"],["วิชาการ",3,"ติว สอน การบ้าน แข่งขัน"],["สิ่งแวดล้อม",5,"ปลูก ต้นไม้ รีไซเคิล ประหยัดน้ำ ประหยัดไฟ"]];
-const CAP=20, $=s=>document.querySelector(s);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
-let data=[];
-try{data=JSON.parse(localStorage.getItem("deelink"))||[]}catch{}
-const save=()=>{try{localStorage.setItem("deelink",JSON.stringify(data))}catch{}};
-const today=()=>new Date().toLocaleDateString("sv-SE");
-const okPts=a=>a.reduce((s,d)=>s+(d.status==="ok"?d.points:0),0);
-// จุดต่อ AI ในอนาคต: ตอนนี้จับคำสำคัญ ไม่ใช่ AI
-function suggest(text){const i=CATS.findIndex(c=>c[2].split(" ").some(k=>text.includes(k)));return i<0?0:i}
-// คิดแต้มด้วยสูตรตายตัว และคุมเพดานต่อคนต่อวันตอนอนุมัติ
-function calc(d){const used=okPts(data.filter(x=>x.name===d.name&&x.room===d.room&&x.date===d.date&&x!==d));return Math.max(0,Math.min(Math.round(CATS[d.cat][1]*d.lv),CAP-used))}
-
-$("#room").innerHTML=[1,2,3,4,5,6].flatMap(l=>[1,2,3].map(r=>`<option>ม.${l}/${r}</option>`)).join("");
-$("#cat").innerHTML=CATS.map((c,i)=>`<option value="${i}">${c[0]} (ฐาน ${c[1]} แต้ม)</option>`).join("");
-const preview=()=>$("#hint").textContent=`เสนอ ${Math.round(CATS[$("#cat").value][1]*$("#lv").value)} แต้ม รอครูยืนยัน (สูงสุด ${CAP} แต้มต่อวัน)`;
-$("#what").oninput=e=>{$("#cat").value=suggest(e.target.value);preview()};
-$("#cat").onchange=$("#lv").onchange=preview;
-
-const LABEL={wait:"รอครูตรวจ",ok:"อนุมัติแล้ว",no:"ตีกลับ"};
-const item=(d,i,acts)=>`<div class="row"><div><b>${esc(d.what)}</b><small>${esc(d.name)} ${d.room}, ${CATS[d.cat][0]}, ${d.date}</small><small>${LABEL[d.status]}${d.reason?": "+esc(d.reason):""}</small>${acts?`<div class="acts"><button class="main" data-ok="${i}">อนุมัติ</button><button data-no="${i}">ตีกลับ</button></div>`:""}</div><span class="pt">${d.status==="ok"?"+"+d.points:d.status==="wait"?calc(d)+"?":"0"}</span></div>`;
-function draw(){
-  $("#total").textContent=okPts(data.filter(d=>d.name===$("#name").value.trim()&&d.room===$("#room").value));
-  $("#mine").innerHTML=data.map((d,i)=>item(d,i)).reverse().join("")||'<p class="empty">ยังไม่มีรายการ ส่งความดีแรกได้เลย</p>';
-  $("#queue").innerHTML=data.map((d,i)=>d.status==="wait"?item(d,i,true):"").join("")||'<p class="empty">ไม่มีรายการรอตรวจ</p>';
-  const rooms={};data.forEach(d=>{if(d.status==="ok")rooms[d.room]=(rooms[d.room]||0)+d.points});
-  $("#rank").innerHTML=Object.entries(rooms).sort((a,b)=>b[1]-a[1]).map(([r,p])=>`<div class="row"><b>${r}</b><span class="pt">${p} แต้ม</span></div>`).join("")||'<p class="empty">แต้มจะขึ้นเมื่อครูอนุมัติรายการ</p>';
+const CATS=["จิตอาสา","รักษาความสะอาด","ซื่อสัตย์","วิชาการ","สิ่งแวดล้อม"],LABEL={wait:"รอครูตรวจ",ok:"อนุมัติแล้ว",no:"ตีกลับ"};
+const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+$("#lr").innerHTML=[1,2,3,4,5,6].flatMap(l=>Array.from({length:15},(_,r)=>`<option>ม.${l}/${r+1}</option>`)).join("");
+$("#cat").innerHTML=CATS.map((c,i)=>`<option value="${i}">${c}</option>`).join("");
+async function api(action,data={}){
+  const r=await fetch("/api",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,...data})});
+  const j=await r.json().catch(()=>({error:"ติดต่อเซิร์ฟเวอร์ไม่ได้"}));
+  if(!r.ok)throw new Error(j.error||"ผิดพลาด");return j;
 }
-$("#f").onsubmit=e=>{e.preventDefault();
-  const d={name:$("#name").value.trim(),room:$("#room").value,what:$("#what").value.trim(),cat:+$("#cat").value,lv:+$("#lv").value,date:today(),status:"wait",points:0};
-  if(!d.name||!d.what)return;
-  if(data.some(x=>x.name===d.name&&x.room===d.room&&x.date===d.date&&x.what===d.what&&x.status!=="no"))return $("#hint").textContent="รายการนี้ส่งแล้ววันนี้";
-  data.push(d);save();$("#what").value="";$("#hint").textContent="ส่งแล้ว รอครูตรวจ";draw();
-};
-$("#name").oninput=$("#room").onchange=draw;
-$("#queue").onclick=e=>{const {ok,no}=e.target.dataset;
-  if(ok){const d=data[ok];d.points=calc(d);d.status="ok"}
-  else if(no){const r=prompt("เหตุผลที่ตีกลับ");if(!r)return;data[no].status="no";data[no].reason=r}
-  else return;
-  save();draw();
-};
-document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>document.querySelectorAll("nav button").forEach(x=>{x.setAttribute("aria-pressed",x===b);$("#"+x.dataset.v).hidden=x!==b}));
-$("#csv").onclick=()=>{
-  const cell=v=>`"${String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')}"`;
-  const rows=[["วันที่","ชื่อ","ห้อง","หมวด","รายละเอียด","สถานะ","แต้ม"],...data.map(d=>[d.date,d.name,d.room,CATS[d.cat][0],d.what,LABEL[d.status],d.points])];
-  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(cell).join(",")).join("\r\n")],{type:"text/csv"}));a.download="deelink.csv";a.click();
-};
-preview();draw();
+async function load(){
+  let s;try{s=await api("state")}catch{$("#login").hidden=false;$("#app").hidden=true;$("#who").textContent="สมุดความดี";$("#total").textContent="";return}
+  const {me,deeds,users}=s,staff=me.role!=="student",admin=me.role==="admin";
+  $("#login").hidden=true;$("#app").hidden=false;$("#student").hidden=staff;$("#staff").hidden=!staff;$("#admin").hidden=!admin;
+  $("#who").textContent=me.name+" · "+{student:"นักเรียน",teacher:"ครู",admin:"แอดมิน"}[me.role];
+  $("#total").textContent=staff?"":deeds.reduce((a,d)=>a+d.points,0)+" แต้ม";
+  $("#cap").value=s.cap;
+  $("#list").innerHTML=[...deeds].reverse().map(d=>`<div class="row"><div><b>${esc(d.what)}</b><small>${esc(d.name)} ${esc(d.room)}, ${CATS[d.cat]}, ${d.date}</small><small>${LABEL[d.status]}${d.reason?": "+esc(d.reason):""}</small><div class="acts">${staff&&d.status==="wait"?`<button class="main" data-a="ok" data-id="${d.id}">อนุมัติ</button><button data-a="no" data-id="${d.id}">ตีกลับ</button>`:""}${admin?`<button data-a="del" data-id="${d.id}">ลบ</button>`:""}</div></div><span class="pt">${d.points}</span></div>`).join("")||'<p class="empty">ยังไม่มีรายการ</p>';
+  const rooms={};deeds.forEach(d=>{if(d.points)rooms[d.room]=(rooms[d.room]||0)+d.points});
+  $("#rank").innerHTML=Object.entries(rooms).sort((a,b)=>b[1]-a[1]).map(([r,p])=>`<div class="row"><b>${esc(r)}</b><span class="pt">${p}</span></div>`).join("")||'<p class="empty">ยังไม่มีแต้ม</p>';
+  $("#users").innerHTML=users.map(u=>`<div class="row"><div><b>${esc(u.name)}</b><small>${u.role==="teacher"?"ครู":"นักเรียน "+esc(u.room)}</small></div><div><button data-a="pw" data-n="${esc(u.name)}">ตั้งรหัสใหม่</button> <button data-a="rm" data-n="${esc(u.name)}">ลบ</button></div></div>`).join("");
+}
+const run=async(fn,done="")=>{try{await fn();$("#msg").textContent=done;await load()}catch(e){$("#msg").textContent=e.message}};
+const creds=()=>({name:$("#ln").value,password:$("#lp").value});
+$("#login").onsubmit=e=>{e.preventDefault();run(async()=>{await api("login",creds());$("#lp").value=""})};
+$("#reg").onclick=()=>run(()=>api("register",{...creds(),room:$("#lr").value}),"สมัครแล้ว กดเข้าสู่ระบบ");
+$("#out").onclick=()=>run(()=>api("logout"));
+$("#f").onsubmit=e=>{e.preventDefault();run(async()=>{await api("submit",{what:$("#what").value,cat:+$("#cat").value,lv:+$("#lv").value});$("#what").value=""},"ส่งแล้ว")};
+$("#add").onsubmit=e=>{e.preventDefault();run(async()=>{await api("addUser",{role:$("#ar").value,name:$("#an").value,password:$("#ap").value});e.target.reset()},"เพิ่มแล้ว")};
+$("#capf").onsubmit=e=>{e.preventDefault();run(()=>api("setCap",{cap:+$("#cap").value}),"บันทึกแล้ว")};
+$("#app").addEventListener("click",e=>{const {a,id,n}=e.target.dataset;if(!a)return;
+  if(a==="ok")run(()=>api("decide",{id,approve:true}));
+  if(a==="no"){const reason=prompt("เหตุผล");if(reason)run(()=>api("decide",{id,reason}))}
+  if(a==="del"&&confirm("ลบรายการนี้?"))run(()=>api("delDeed",{id}));
+  if(a==="rm"&&confirm("ลบบัญชี "+n+"?"))run(()=>api("delUser",{name:n}));
+  if(a==="pw"){const password=prompt("รหัสใหม่ 8 ตัวขึ้นไป");if(password)run(()=>api("resetPw",{name:n,password}),"เปลี่ยนรหัสแล้ว")}
+});
+load();
 </script>
 </body>
 </html>
