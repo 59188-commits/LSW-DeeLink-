@@ -62,6 +62,7 @@ nav button{flex:1;max-width:140px;padding:10px 4px}nav button[aria-pressed=true]
 <form id="signup" hidden><h2>สมัครสมาชิกนักเรียน</h2>
 <input id="rn" required minlength="2" maxlength="30" placeholder="ชื่อผู้ใช้">
 <input id="rp" type="password" required minlength="8" placeholder="รหัส 8 ตัวขึ้นไป" autocomplete="new-password">
+<input id="rf" required maxlength="60" placeholder="คำนำหน้า ชื่อ นามสกุลจริง (ใช้ในเกียรติบัตร)">
 <select id="lr" required aria-label="ชั้นและห้อง"></select>
 <button class="main">สมัคร</button><button type="button" id="back">กลับ</button>
 </form>
@@ -77,13 +78,14 @@ nav button{flex:1;max-width:140px;padding:10px 4px}nav button[aria-pressed=true]
 <button class="main">ส่งให้ครูตรวจ</button></form></section>
 </div>
 <div data-p="rank">
-<section id="myrank" hidden><h2>แรงค์และอันดับของฉัน</h2><div id="mr"></div></section>
+<section id="myrank" hidden><h2>แรงค์และอันดับของฉัน</h2><div id="mr"></div><div id="cert"></div></section>
 <h2>อันดับรวมของห้อง</h2><div id="rank"></div>
 </div>
 <div data-p="list"><h2>รายการความดี</h2><div id="list"></div></div>
 <div data-p="admin">
 <section id="admin" hidden><h2>แอดมิน: เพิ่มบัญชี</h2>
 <form id="add"><select id="ar" aria-label="บทบาท"><option value="teacher">ครู</option><option value="student">นักเรียน</option></select>
+<input id="af" maxlength="60" placeholder="ชื่อ-นามสกุลจริง">
 <input id="an" required maxlength="30" placeholder="ชื่อผู้ใช้"><input id="ap" required minlength="8" placeholder="รหัส 8 ตัวขึ้นไป">
 <select id="arm" aria-label="ชั้นและห้อง (นักเรียน)"></select>
 <button class="main">เพิ่มบัญชี</button></form>
@@ -120,6 +122,33 @@ $("#app").addEventListener("click",e=>{const t=e.target.closest("[data-t]");if(!
 function tiles(){$("#tiles").innerHTML=CATS.map((c,i)=>`<button type="button" data-c="${i}" aria-pressed="${+$("#cat").value===i}">${c}<b>+${[5,4,8,3,5][i]} แต้ม</b></button>`).join("")}
 $("#tiles").onclick=e=>{const b=e.target.closest("[data-c]");if(b){$("#cat").value=b.dataset.c;tiles()}};
 new MutationObserver(()=>{clearTimeout(window.tm);window.tm=setTimeout(()=>$("#msg").textContent="",4000)}).observe($("#msg"),{childList:true});
+const NEED=150;let certKey="";
+async function certificate(me,deeds,total){
+  const box=$("#cert");
+  if(total<NEED){certKey="";box.innerHTML=`<p class="note">สะสมอีก ${NEED-total} แต้ม จะได้รับเกียรติบัตรจิตอาสาออนไลน์</p>`;return}
+  const name=me.full||me.name;if(certKey===name+total)return;certKey=name+total;
+  let sum=0,date;for(const d of deeds){sum+=d.points;if(sum>=NEED){date=d.date;break}}
+  await Promise.all([document.fonts.load("600 40px Mitr","ก"),document.fonts.load("400 40px Mitr","ก")]).catch(()=>{});
+  const seal=new Image();seal.src="/seal.png";await seal.decode().catch(()=>{});
+  const c=document.createElement("canvas"),g=c.getContext("2d");c.width=1600;c.height=1130;
+  g.fillStyle="#fdfbf5";g.fillRect(0,0,1600,1130);
+  let n=7;const rnd=()=>(n=n*16807%2147483647)/2147483647,col=["#d9502f","#f0b64a","#5fae9b","#f4c9a3"];
+  g.lineCap="round";for(let i=0;i<150;i++){const edge=i%4,t=rnd(),o=rnd()*55,x=edge<2?t*1600:edge==2?o:1600-o,y=edge>1?t*1130:edge==0?o:1130-o;
+    g.strokeStyle=col[i%4];g.globalAlpha=.75;g.lineWidth=6+rnd()*14;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+rnd()*90-45,y+rnd()*90-45,x+(edge<2?120:rnd()*30),y+(edge>1?120:rnd()*30));g.stroke()}
+  g.globalAlpha=1;g.textAlign="center";
+  const t=(s,y,px,color="#1d2a8c",w=400,x=800)=>{g.fillStyle=color;g.font=`${w} ${px}px Mitr,sans-serif`;g.fillText(s,x,y,1350)};
+  if(seal.naturalWidth)g.drawImage(seal,715,75,170,170);
+  t("โรงเรียนหล่มสักวิทยาคม",325,58,undefined,600);
+  t("ขอมอบเกียรติบัตรฉบับนี้ให้ไว้เพื่อแสดงว่า",390,36);
+  t(name,495,66,"#111",600);
+  t("เป็นผู้มีจิตอาสา อุทิศตนช่วยเหลือผู้อื่นและส่วนรวมด้วยความเต็มใจ",585,32);
+  t(`โดยสะสมแต้มความดีในระบบ LSW DeeLink ครบ ${NEED} แต้ม`,635,32);
+  t("ให้ไว้ ณ วันที่ "+new Date(date+"T12:00:00").toLocaleDateString("th-TH",{day:"numeric",month:"long",year:"numeric"}),690,30);
+  t("ขอให้รักษาความดีนี้ไว้ เป็นแบบอย่างที่ดีต่อไป",765,32,undefined,600);
+  for(const [x,role] of [[470,"ครูผู้รับรอง"],[1130,"ผู้อำนวยการโรงเรียนหล่มสักวิทยาคม"]]){t("ลงชื่อ ........................................",920,28,"#333",400,x);t("(........................................)",970,28,"#333",400,x);t(role,1015,28,undefined,600,x)}
+  const url=c.toDataURL("image/png");
+  box.innerHTML=`<h2>เกียรติบัตรของฉัน</h2><img alt="เกียรติบัตรจิตอาสา" src="${url}" style="max-height:none;width:100%"><p style="margin-top:12px"><a download="DeeLink-certificate.png" href="${url}"><button class="main" type="button">ดาวน์โหลดเกียรติบัตร</button></a></p>`;
+}
 async function load(){
   let s;try{s=await api("state")}catch{$("#login").hidden=!$("#signup").hidden;$("#app").hidden=true;$("#who").textContent="สมุดความดี";$("#emblem").src="/ranks/4.svg";$("#total").textContent="";return}
   const {me,deeds,users}=s,staff=me.role!=="student",admin=me.role==="admin";
@@ -134,6 +163,7 @@ async function load(){
     const pct=n?Math.round((r.total-T[i][0])/(n[0]-T[i][0])*100):100,stat=(v,t)=>`<div><b>${v}</b><small>${t}</small></div>`;
     $("#total").textContent=r.total+" แต้ม";$("#emblem").src=`/ranks/${i+1}.svg`;
     $("#mr").innerHTML=`<div class="hero"><img src="/ranks/${i+1}.svg" alt=""><p>เลเวล ${i+1}</p><h2>${T[i][1]}</h2><div class="bar"><i style="width:${pct}%"></i></div><small>${n?`อีก ${n[0]-r.total} แต้มถึง ${n[1]}`:"เลเวลสูงสุด"}</small><div class="stats">${stat(r.pos,"อันดับโรงเรียน จาก "+r.count)}${stat(r.inRoom,"อันดับในห้อง จาก "+r.mates)}${stat(r.roomTotal?r.roomPos:"-","อันดับห้องของฉัน")}</div></div>`}
+  if(r)certificate(me,deeds,r.total);
   $("#rank").innerHTML=s.rooms.slice(0,10).map(x=>`<div class="row"><b><i class="no n${x.pos}">${x.pos}</i>${esc(x.room)}</b><span class="pt">${x.p} แต้ม</span></div>`).join("")||'<p class="empty">ยังไม่มีแต้ม</p>';
   $("#users").innerHTML=users.map(u=>`<div class="row"><div><b>${esc(u.name)}</b><small>${u.role==="teacher"?"ครู":"นักเรียน "+esc(u.room)}</small></div><div><button data-a="pw" data-n="${esc(u.name)}">ตั้งรหัสใหม่</button> <button data-a="rm" data-n="${esc(u.name)}">ลบ</button></div></div>`).join("");
 }
@@ -142,14 +172,14 @@ const creds=()=>({name:$("#ln").value,password:$("#lp").value});
 $("#login").onsubmit=e=>{e.preventDefault();run(async()=>{await api("login",creds());$("#lp").value=""})};
 const page=reg=>{$("#signup").hidden=!reg;$("#login").hidden=reg;$("#msg").textContent=""};
 $("#toReg").onclick=()=>page(true);$("#back").onclick=()=>page(false);
-$("#signup").onsubmit=e=>{e.preventDefault();run(async()=>{const c={name:$("#rn").value,password:$("#rp").value};await api("register",{...c,room:$("#lr").value});await api("login",c);e.target.reset();e.target.hidden=true})};
+$("#signup").onsubmit=e=>{e.preventDefault();run(async()=>{const c={name:$("#rn").value,password:$("#rp").value};await api("register",{...c,room:$("#lr").value,full:$("#rf").value});await api("login",c);e.target.reset();e.target.hidden=true})};
 $("#out").onclick=()=>run(()=>api("logout"));
 $("#f").onsubmit=e=>{e.preventDefault();run(async()=>{$("#msg").textContent="กำลังส่ง...";const file=await shrink($("#file").files[0]);
 const {id}=await api("submit",{what:$("#what").value,where:$("#where").value,cat:+$("#cat").value,lv:+$("#lv").value});
 const r=await fetch("/media?id="+encodeURIComponent(id),{method:"PUT",headers:{"content-type":file.type},body:file}).catch(()=>null);
 if(!r?.ok){await api("cancel",{id});throw new Error("แนบไฟล์ไม่สำเร็จ ใช้รูปหรือวิดีโอ MP4/MOV")}
 e.target.reset()},"ส่งแล้ว")};
-$("#add").onsubmit=e=>{e.preventDefault();run(async()=>{await api("addUser",{role:$("#ar").value,name:$("#an").value,room:$("#arm").value,password:$("#ap").value});e.target.reset()},"เพิ่มแล้ว")};
+$("#add").onsubmit=e=>{e.preventDefault();run(async()=>{await api("addUser",{role:$("#ar").value,name:$("#an").value,room:$("#arm").value,full:$("#af").value,password:$("#ap").value});e.target.reset()},"เพิ่มแล้ว")};
 $("#capf").onsubmit=e=>{e.preventDefault();run(()=>api("setCap",{cap:+$("#cap").value}),"บันทึกแล้ว")};
 $("#app").addEventListener("click",e=>{const {a,id,n}=e.target.dataset;if(!a)return;
   if(a==="ok")run(()=>api("decide",{id,approve:true}));

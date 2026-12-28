@@ -53,7 +53,7 @@ export class Store extends DurableObject {
       if (role === "student" && !/^ม\.([1-3]\/([1-9]|1[01])|[4-6]\/([1-9]|1[0-2]))$/.test(room)) fail("กรุณาเลือกชั้นและห้อง");
       if (key === ADMIN || await db.get("u:" + key)) fail("ชื่อนี้ใช้ไม่ได้");
       const salt = crypto.randomUUID();
-      await db.put("u:" + key, { name, role, room: role === "student" ? room : "", salt, hash: await hash(pw, salt) });
+      await db.put("u:" + key, { name, full: String(b.full || "").trim().slice(0, 60), role, room: role === "student" ? room : "", salt, hash: await hash(pw, salt) });
     };
     if (b.action === "register") { await newUser("student", b.room); return ok(); }
     if (b.action === "login") {
@@ -95,7 +95,7 @@ export class Store extends DurableObject {
           rank = { total, pos: pos([...pts.values()], total), count: studs.length, inRoom: pos(mates, total), mates: mates.length,
             roomPos: pos(Object.values(rm), rm[me.room] || 0), roomTotal: rm[me.room] || 0, roomCount: Object.keys(rm).length };
         }
-        return ok({ rank, rooms, me: { name: me.name, role: me.role, room: me.room }, cap, users, deeds: staff ? all : all.filter(d => d.by === mine) });
+        return ok({ rank, rooms, me: { name: me.name, full: me.full, role: me.role, room: me.room }, cap, users, deeds: staff ? all : all.filter(d => d.by === mine) });
       }
       case "submit": {
         const what = String(b.what || "").trim().slice(0, 200), cat = Number(b.cat), lv = Number(b.lv);
