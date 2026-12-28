@@ -83,7 +83,19 @@ export class Store extends DurableObject {
       case "state": {
         const all = await deeds();
         const users = admin ? [...(await db.list({ prefix: "u:" })).values()].map(u => ({ name: u.name, role: u.role, room: u.room })) : [];
-        return ok({ me: { name: me.name, role: me.role, room: me.room }, cap, users, deeds: staff ? all : all.filter(d => d.by === mine) });
+        const studs = [...(await db.list({ prefix: "u:" })).values()].filter(u => u.role === "student");
+        const pts = new Map(studs.map(u => [u.name.toLowerCase(), 0])), rm = {};
+        for (const d of all) if (d.status === "ok" && pts.has(d.by)) pts.set(d.by, pts.get(d.by) + d.points);
+        for (const u of studs) rm[u.room] = (rm[u.room] || 0) + pts.get(u.name.toLowerCase());
+        const pos = (list, v) => 1 + list.filter(x => x > v).length;
+        const rooms = Object.entries(rm).filter(r => r[1] > 0).sort((a, b) => b[1] - a[1]).map(([room, p]) => ({ room, p, pos: pos(Object.values(rm), p) }));
+        let rank = null;
+        if (!staff) {
+          const total = pts.get(mine) || 0, mates = studs.filter(u => u.room === me.room).map(u => pts.get(u.name.toLowerCase()));
+          rank = { total, pos: pos([...pts.values()], total), count: studs.length, inRoom: pos(mates, total), mates: mates.length,
+            roomPos: pos(Object.values(rm), rm[me.room] || 0), roomTotal: rm[me.room] || 0, roomCount: Object.keys(rm).length };
+        }
+        return ok({ rank, rooms, me: { name: me.name, role: me.role, room: me.room }, cap, users, deeds: staff ? all : all.filter(d => d.by === mine) });
       }
       case "submit": {
         const what = String(b.what || "").trim().slice(0, 200), cat = Number(b.cat), lv = Number(b.lv);

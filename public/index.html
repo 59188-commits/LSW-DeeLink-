@@ -56,8 +56,9 @@ img,video{display:block;max-width:100%;max-height:260px;margin-top:8px;border-ra
 <select id="cat" aria-label="หมวด"></select>
 <select id="lv" aria-label="ระดับ"><option value="1">ทั่วไป (×1)</option><option value="1.5">ใช้แรงมาก (×1.5)</option><option value="2">ส่งผลต่อส่วนรวม (×2)</option></select>
 <button class="main">ส่งให้ครูตรวจ</button></form></section>
+<section id="myrank" hidden><h2>แรงค์และอันดับของฉัน</h2><div id="mr"></div></section>
+<h2>อันดับรวมของห้อง</h2><div id="rank"></div>
 <h2>รายการความดี</h2><div id="list"></div>
-<section id="staff" hidden><h2>แต้มรายห้อง</h2><div id="rank"></div></section>
 <section id="admin" hidden><h2>แอดมิน: เพิ่มบัญชี</h2>
 <form id="add"><select id="ar" aria-label="บทบาท"><option value="teacher">ครู</option><option value="student">นักเรียน</option></select>
 <input id="an" required maxlength="30" placeholder="ชื่อผู้ใช้"><input id="ap" required minlength="8" placeholder="รหัส 8 ตัวขึ้นไป">
@@ -88,13 +89,17 @@ const media=d=>{if(!d.media)return"<small>ไม่มีหลักฐาน�
 async function load(){
   let s;try{s=await api("state")}catch{$("#login").hidden=!$("#signup").hidden;$("#app").hidden=true;$("#who").textContent="สมุดความดี";$("#total").textContent="";return}
   const {me,deeds,users}=s,staff=me.role!=="student",admin=me.role==="admin";
-  $("#login").hidden=$("#signup").hidden=true;$("#app").hidden=false;$("#student").hidden=staff;$("#staff").hidden=!staff;$("#admin").hidden=!admin;
+  $("#login").hidden=$("#signup").hidden=true;$("#app").hidden=false;$("#student").hidden=staff;$("#admin").hidden=!admin;
   $("#who").textContent=me.name+" · "+{student:"นักเรียน",teacher:"ครู",admin:"แอดมิน"}[me.role];
   $("#total").textContent=staff?"":deeds.reduce((a,d)=>a+d.points,0)+" แต้ม";
   $("#cap").value=s.cap;
   $("#list").innerHTML=[...deeds].reverse().map(d=>`<div class="row"><div><b>${esc(d.what)}</b><small>${esc(d.name)} ${esc(d.room)}, ${CATS[d.cat]}, ${d.date}${d.where?", "+esc(d.where):""}</small>${media(d)}<small>${LABEL[d.status]}${d.reason?": "+esc(d.reason):""}</small><div class="acts">${staff&&d.status==="wait"?`<button class="main" data-a="ok" data-id="${d.id}">อนุมัติ</button><button data-a="no" data-id="${d.id}">ตีกลับ</button>`:""}${admin?`<button data-a="del" data-id="${d.id}">ลบ</button>`:""}</div></div><span class="pt">${d.points}</span></div>`).join("")||'<p class="empty">ยังไม่มีรายการ</p>';
-  const rooms={};deeds.forEach(d=>{if(d.points)rooms[d.room]=(rooms[d.room]||0)+d.points});
-  $("#rank").innerHTML=Object.entries(rooms).sort((a,b)=>b[1]-a[1]).map(([r,p])=>`<div class="row"><b>${esc(r)}</b><span class="pt">${p}</span></div>`).join("")||'<p class="empty">ยังไม่มีแต้ม</p>';
+  const r=s.rank;$("#myrank").hidden=!r;
+  if(r){const T=[[0,"🌱 เมล็ดพันธุ์"],[50,"🌿 ต้นกล้า"],[150,"🌳 ต้นไม้"],[300,"🥈 เงาร่มเย็น"],[500,"🏆 ต้นแบบความดี"]],i=T.findLastIndex(t=>r.total>=t[0]),n=T[i+1];
+    const line=(a,b)=>`<div class="row"><b>${a}</b><span class="pt">${b}</span></div>`;
+    $("#total").textContent=r.total+" แต้ม";
+    $("#mr").innerHTML=line(T[i][1],n?`อีก ${n[0]-r.total} แต้มถึง ${n[1]}`:"ระดับสูงสุด")+line("อันดับทั้งโรงเรียน",`${r.pos} / ${r.count}`)+line("อันดับในห้อง",`${r.inRoom} / ${r.mates}`)+line("ห้องของฉัน",r.roomTotal?`อันดับ ${r.roomPos} (${r.roomTotal} แต้ม)`:"ยังไม่มีแต้ม")}
+  $("#rank").innerHTML=s.rooms.slice(0,10).map(x=>`<div class="row"><b>${x.pos}. ${esc(x.room)}</b><span class="pt">${x.p} แต้ม</span></div>`).join("")||'<p class="empty">ยังไม่มีแต้ม</p>';
   $("#users").innerHTML=users.map(u=>`<div class="row"><div><b>${esc(u.name)}</b><small>${u.role==="teacher"?"ครู":"นักเรียน "+esc(u.room)}</small></div><div><button data-a="pw" data-n="${esc(u.name)}">ตั้งรหัสใหม่</button> <button data-a="rm" data-n="${esc(u.name)}">ลบ</button></div></div>`).join("");
 }
 const run=async(fn,done="")=>{try{await fn();$("#msg").textContent=done;await load()}catch(e){$("#msg").textContent=e.message}};
