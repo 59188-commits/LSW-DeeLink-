@@ -28,7 +28,7 @@ export class Store extends DurableObject {
   }
   async getMedia(token, id, range) {
     const db = this.ctx.storage, me = await this.who(token), d = me && id.startsWith("d:") && await db.get(id);
-    if (!d?.media || (me.role === "student" && d.by !== me.name.toLowerCase())) return null;
+    if (!d?.media || (me.role === "student" && d.by !== me.name.toLowerCase()) || (me.role === "teacher" && me.room && d.room !== me.room)) return null;
     const { type, size } = d.media, m = /^bytes=(\d*)-(\d*)$/.exec(range || "");
     let a = 0, z = size - 1;
     if (m && m[1]) { a = +m[1]; if (m[2]) z = Math.min(+m[2], z); } else if (m && m[2]) a = Math.max(0, size - +m[2]);
@@ -53,9 +53,9 @@ export class Store extends DurableObject {
       if (role === "student" && !/^ม\.([1-3]\/([1-9]|1[01])|[4-6]\/([1-9]|1[0-2]))$/.test(room)) fail("กรุณาเลือกชั้นและห้อง");
       if (key === ADMIN || await db.get("u:" + key)) fail("ชื่อนี้ใช้ไม่ได้");
       const salt = crypto.randomUUID();
-      await db.put("u:" + key, { name, full: String(b.full || "").trim().slice(0, 60), role, room: role === "student" ? room : "", salt, hash: await hash(pw, salt) });
+      await db.put("u:" + key, { name, full: String(b.full || "").trim().slice(0, 60), role, room: role === "admin" ? "" : String(room || ""), salt, hash: await hash(pw, salt) });
     };
-    if (b.action === "register") { await newUser("student", b.room); return ok(); }
+    if (b.action === "register") { const code = await db.get("code"); if (!code || b.code !== code) fail("รหัสโรงเรียนไม่ถูกต้อง หรือยังไม่เปิดรับสมัคร", 403); await newUser("student", b.room); return ok(); }
     if (b.action === "login") {
       const fk = `f:${key}|${ip}`, f = await db.get(fk) || { n: 0, until: 0 };
       if (f.until > Date.now()) fail("ใส่ผิดหลายครั้ง รอ 15 นาที", 429);
@@ -95,7 +95,11 @@ export class Store extends DurableObject {
           rank = { total, pos: pos([...pts.values()], total), count: studs.length, inRoom: pos(mates, total), mates: mates.length,
             roomPos: pos(Object.values(rm), rm[me.room] || 0), roomTotal: rm[me.room] || 0, roomCount: Object.keys(rm).length };
         }
-        return ok({ rank, rooms, me: { name: me.name, full: me.full, role: me.role, room: me.room }, cap, users, deeds: staff ? all : all.filter(d => d.by === mine) });
+        const scope = x => admin || (me.role === "teacher" ? !me.room || x.room === me.room : x.by === mine);
+        const orders = [...(await db.list({ prefix: "x:" })).values()].filter(scope);
+        const rewards = [...(await db.list({ prefix: "r:" })).values()];
+        return ok({ orders, rewards, students: staff ? studs.filter(u => admin || !me.room || u.room === me.room).map(u => ({ name: u.name, room: u.room })) : [],
+          code: admin ? await db.get("code") || "" : undefined, rank, rooms, me: { name: me.name, full: me.full, role: me.role, room: me.room }, cap, users, deeds: all.filter(scope) });
       }
       case "submit": {
         const what = String(b.what || "").trim().slice(0, 200), cat = Number(b.cat), lv = Number(b.lv);
@@ -110,9 +114,41 @@ export class Store extends DurableObject {
         if (!d || d.by !== mine || d.status !== "wait" || d.media) fail("ยกเลิกไม่ได้", 403);
         await this.dropDeed(d.id); return ok();
       }
+      case "changePw": {
+        const u = !admin && await db.get("u:" + mine), np = String(b.next || "");
+        if (!u || np.length < 8 || np.length > 64 || await hash(pw, u.salt) !== u.hash) fail("รหัสเดิมไม่ถูก หรือรหัสใหม่สั้นกว่า 8 ตัว");
+        u.salt = crypto.randomUUID(); u.hash = await hash(np, u.salt); await db.put("u:" + mine, u); return ok();
+      }
+      case "give": {
+        const u = staff && await db.get("u:" + key), cat = Number(b.cat);
+        if (!u || u.role !== "student" || !(cat in CATS) || (!admin && me.room && u.room !== me.room)) fail("ให้แต้มไม่ได้", 403);
+        const used = (await deeds()).filter(x => x.by === key && x.date === today() && x.status === "ok").reduce((a, x) => a + x.points, 0);
+        const points = Math.max(0, Math.min(CATS[cat], cap - used));
+        if (!points) fail("นักเรียนได้แต้มครบเพดานวันนี้แล้ว");
+        const id = `d:${Date.now()}-${crypto.randomUUID().slice(0, 6)}`;
+        await db.put(id, { id, by: key, name: u.name, room: u.room, what: String(b.what || "ครูให้แต้ม").slice(0, 200), cat, lv: 1, date: today(), status: "ok", points, checker: me.name });
+        return ok();
+      }
+      case "redeem": {
+        const r = me.role === "student" && String(b.id).startsWith("r:") && await db.get(b.id);
+        const earned = (await deeds()).filter(x => x.by === mine && x.status === "ok").reduce((a, x) => a + x.points, 0);
+        const spent = [...(await db.list({ prefix: "x:" })).values()].filter(x => x.by === mine && x.status !== "no").reduce((a, x) => a + x.cost, 0);
+        if (!r || r.stock < 1 || earned - spent < r.cost) fail("แต้มไม่พอหรือของหมด");
+        r.stock--; await db.put(r.id, r);
+        const id = `x:${Date.now()}-${crypto.randomUUID().slice(0, 6)}`;
+        await db.put(id, { id, rid: r.id, item: r.name, cost: r.cost, by: mine, name: me.name, room: me.room, status: "wait", date: today() });
+        return ok();
+      }
+      case "order": {
+        const x = staff && String(b.id).startsWith("x:") && await db.get(b.id);
+        if (!x || x.status !== "wait" || (!admin && me.room && x.room !== me.room)) fail("ทำรายการไม่ได้", 403);
+        x.status = b.done ? "ok" : "no"; await db.put(x.id, x);
+        if (!b.done) { const r = await db.get(x.rid); if (r) { r.stock++; await db.put(r.id, r); } }
+        return ok();
+      }
       case "decide": {
         const d = staff && await db.get(String(b.id));
-        if (!d || d.status !== "wait") fail("ทำรายการไม่ได้", 403);
+        if (!d || d.status !== "wait" || (!admin && me.room && d.room !== me.room)) fail("ทำรายการไม่ได้", 403);
         if (b.approve) {
           const used = (await deeds()).filter(x => x.by === d.by && x.date === d.date && x.status === "ok").reduce((a, x) => a + x.points, 0);
           d.points = Math.max(0, Math.min(Math.round(CATS[d.cat] * d.lv), cap - used)); d.status = "ok";
@@ -122,6 +158,9 @@ export class Store extends DurableObject {
     }
     if (!admin) fail("เฉพาะแอดมิน", 403);
     if (b.action === "addUser") await newUser(b.role === "teacher" ? "teacher" : "student", b.room);
+    else if (b.action === "setCode") await db.put("code", String(b.code || "").trim().slice(0, 30));
+    else if (b.action === "addReward" && name && b.cost >= 1 && b.stock >= 0) { const id = "r:" + crypto.randomUUID().slice(0, 8); await db.put(id, { id, name: name.slice(0, 60), cost: Math.floor(b.cost), stock: Math.floor(b.stock) }); }
+    else if (b.action === "delReward" && String(b.id).startsWith("r:")) await db.delete(b.id);
     else if (b.action === "delUser") await db.delete("u:" + key);
     else if (b.action === "resetPw") {
       const u = await db.get("u:" + key);
