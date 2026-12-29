@@ -26,6 +26,13 @@ nav button{flex:1;background:none;border:0;color:#b9b8e0;font-size:.72rem;paddin
 .logos{display:flex;gap:12px;align-items:center;justify-content:center;background:#fff;border-radius:20px;padding:12px}.logos img{margin:0;max-height:90px}.logos img:last-child{max-width:60%}
 .wc{margin:0 auto;max-height:70px}
 header img{border-radius:50%;object-fit:cover}.pf{text-align:center}.pf img{width:112px;height:112px;border-radius:50%;object-fit:cover;margin:0 auto 8px}
+nav{background:#1d1b4bcc;-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid #ffffff40;box-shadow:0 10px 30px #1d1b4b55,inset 0 1px 1px #ffffff55;border-radius:32px;touch-action:none;user-select:none;-webkit-user-select:none}
+nav button{position:relative;z-index:1;transition:color .3s}nav button:active{transform:none}nav [aria-pressed=true]{background:none}
+.pill{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px)/var(--n));border-radius:26px;background:linear-gradient(160deg,#7c74ff,#4f46e5);box-shadow:inset 0 1px 2px #ffffff80,0 4px 14px #4f46e580;transform:translateX(calc(var(--i)*100%));transition:transform .5s cubic-bezier(.3,1.35,.5,1),scale .25s}
+.drag .pill{transition:scale .25s;scale:1.12 1.08}
+#view{touch-action:pan-y;min-height:65vh}#view.in{animation:in .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes in{from{opacity:0;transform:translateX(var(--dx));filter:blur(8px)}}
+@media (prefers-reduced-motion:reduce){#view.in{animation:none}.pill{transition:none}}
 [hidden]{display:none!important}
 </style></head><body><section id="intro" hidden aria-label="วิธีใช้และข้อตกลง"><div>
 <div class="logos"><img src="/seal.png" alt="ตราโรงเรียนหล่มสักวิทยาคม"><img src="/world-class.jpg" alt="World-Class Standard School"></div>
@@ -122,10 +129,23 @@ function views(){
   ad?["admin","จัดการ",`<h2>รหัสโรงเรียนสำหรับสมัคร</h2><form class="card" data-f="setCode"><input name="code" value="${esc(S.code)}" placeholder="ว่าง = ปิดรับสมัคร"><button class="main">บันทึก</button></form><h2>เพิ่มบัญชี</h2><form class="card" data-f="addUser"><select name="role"><option value="teacher">ครู</option><option value="student">นักเรียน</option></select><input name="name" required placeholder="ชื่อผู้ใช้"><input name="full" placeholder="ชื่อ-นามสกุลจริง"><input name="password" required minlength="8" placeholder="รหัส 8 ตัวขึ้นไป"><select name="room">${opts(rooms,"ครู: ดูทุกห้อง / นักเรียน: เลือกห้อง")}</select><button class="main">เพิ่ม</button></form><h2>เพิ่มของรางวัล</h2><form class="card" data-f="addReward"><input name="name" required placeholder="ชื่อของ"><input name="cost" type="number" min="1" required placeholder="ใช้กี่แต้ม"><input name="stock" type="number" min="0" required placeholder="จำนวน"><button class="main">เพิ่ม</button></form>${rewards.map(x=>row(`<b>${esc(x.name)}</b><small>${x.cost} แต้ม, ${x.stock} ชิ้น</small>`,btn("delReward",x.id,"ลบ"))).join("")}<h2>เพดานแต้มต่อวัน</h2><form class="card" data-f="setCap"><input name="cap" type="number" min="1" max="100" value="${S.cap}"><button class="main">บันทึก</button></form><h2>บัญชีทั้งหมด</h2>${users.map(u=>row(`<b>${esc(u.name)}</b><small>${u.role==="teacher"?"ครู":"นักเรียน"} ${esc(u.room)}</small>`,btn("pw",u.name,"ตั้งรหัส")+" "+btn("rm",u.name,"ลบ"))).join("")}${account}`]:["me","บัญชี",account]];
 }
 function render(){const v=views();if(!v.some(x=>x[0]===tab))tab=v[0][0];
-  $("#nav").innerHTML=v.map(x=>`<button data-t="${x[0]}" aria-pressed="${x[0]===tab}"><svg viewBox="0 0 24 24"><path d="${ICON[x[0]]}"/></svg>${x[1]}</button>`).join("");
-  $("#view").innerHTML=v.find(x=>x[0]===tab)[2];certKey="";if($("#cert"))certificate(S.me,S.deeds,S.rank.total)}
+  const nav=$("#nav"),key=v.map(x=>x[0]).join();
+  if(nav.dataset.k!==key){nav.dataset.k=key;nav.style.setProperty("--n",v.length);nav.innerHTML='<i class="pill"></i>'+v.map(x=>`<button type="button" data-t="${x[0]}"><svg viewBox="0 0 24 24"><path d="${ICON[x[0]]}"/></svg>${x[1]}</button>`).join("")}
+  const i=v.findIndex(x=>x[0]===tab);nav.style.setProperty("--i",i);nav.querySelectorAll("button").forEach((b,j)=>b.setAttribute("aria-pressed",j===i));
+  const view=$("#view");view.innerHTML=v[i][2];certKey="";if($("#cert"))certificate(S.me,S.deeds,S.rank.total);
+  if(shown!==tab){view.style.setProperty("--dx",(i<last?-28:28)+"px");view.classList.remove("in");void view.offsetWidth;view.classList.add("in");shown=tab;last=i}}
+let shown="",last=0,drag=null,swipe=null,moved=false;
+const keys=()=>($("#nav").dataset.k||"").split(","),go=i=>{const k=keys();if(k[i]&&k[i]!==tab){tab=k[i];render();scrollTo({top:0,behavior:"smooth"})}};
+const at=x=>{const r=$("#nav").getBoundingClientRect(),n=keys().length;return Math.max(0,Math.min(n-1,(x-r.left-6)/((r.width-12)/n)-.5))};
+$("#nav").addEventListener("pointerdown",e=>{drag=e.clientX;moved=false});
+addEventListener("pointermove",e=>{if(drag===null||(!moved&&Math.abs(e.clientX-drag)<8))return;moved=true;const n=$("#nav");n.classList.add("drag");n.style.setProperty("--i",at(e.clientX))});
+addEventListener("pointerup",e=>{if(drag!==null&&moved){const n=$("#nav"),i=Math.round(at(e.clientX));n.classList.remove("drag");n.style.setProperty("--i",keys().indexOf(tab));go(i);setTimeout(()=>moved=false,50)}drag=null;
+  if(swipe){const dx=e.clientX-swipe[0],dy=e.clientY-swipe[1];if(Math.abs(dx)>70&&Math.abs(dx)>2*Math.abs(dy))go(keys().indexOf(tab)+(dx<0?1:-1));swipe=null}});
+addEventListener("pointercancel",()=>{drag=swipe=null;const n=$("#nav");n.classList.remove("drag");n.style.setProperty("--i",keys().indexOf(tab))});
+$("#nav").addEventListener("click",e=>{if(moved){e.stopPropagation();moved=false}});
+$("#view").addEventListener("pointerdown",e=>{swipe=e.target.closest("input,textarea,select,video,button,.tiles")?null:[e.clientX,e.clientY]});
 async function load(){try{S=await api("state")}catch{S=null}
-  $("#app").hidden=!S;$("#login").hidden=!!S||!$("#signup").hidden;if(!S){$("#who").textContent="LSW DeeLink";$("#total").textContent="สมุดความดีออนไลน์";$("#emblem").src="/seal.png";$("#view").innerHTML="";tab="";return}
+  $("#app").hidden=!S;$("#login").hidden=!!S||!$("#signup").hidden;if(!S){$("#who").textContent="LSW DeeLink";$("#total").textContent="สมุดความดีออนไลน์";$("#emblem").src="/seal.png";$("#view").innerHTML="";tab=shown="";$("#nav").dataset.k="";return}
   $("#signup").hidden=true;const me=S.me,t=S.rank?.total;$("#who").textContent=me.name;
   $("#total").textContent=me.role==="student"?`${me.room} · ${t} แต้ม`:me.role==="teacher"?"ครู "+(me.room||"ทุกห้อง"):"ผู้ดูแลระบบ";
   $("#emblem").src=me.avatar||`/ranks/${me.role==="student"?NEED_T.findLastIndex(x=>t>=x[0])+1:4}.svg`;render()}
@@ -145,7 +165,7 @@ $("#view").addEventListener("submit",e=>{e.preventDefault();const f=e.target,a=f
   }finally{b.disabled=false}},"บันทึกแล้ว")});
 $("#app").addEventListener("click",e=>{
   const t=e.target.closest("[data-t]"),c=e.target.closest("[data-c]"),x=e.target.closest("[data-a]");
-  if(t){tab=t.dataset.t;render();scrollTo(0,0)}
+  if(t)go(keys().indexOf(t.dataset.t));
   if(c){cat=+c.dataset.c;c.parentNode.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b===c))}
   if(!x)return;const {a,id}=x.dataset,sure=m=>confirm(m);
   if(a==="out")run(()=>api("logout"));
