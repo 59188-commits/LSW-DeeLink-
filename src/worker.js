@@ -99,7 +99,7 @@ export class Store extends DurableObject {
         const orders = [...(await db.list({ prefix: "x:" })).values()].filter(scope);
         const rewards = [...(await db.list({ prefix: "r:" })).values()];
         return ok({ orders, rewards, students: staff ? studs.filter(u => admin || !me.room || u.room === me.room).map(u => ({ name: u.name, room: u.room })) : [],
-          code: admin ? await db.get("code") || "" : undefined, rank, rooms, me: { name: me.name, full: me.full, role: me.role, room: me.room }, cap, users, deeds: all.filter(scope) });
+          code: admin ? await db.get("code") || "" : undefined, rank, rooms, me: { name: me.name, full: me.full, bio: me.bio, avatar: me.avatar, role: me.role, room: me.room }, cap, users, deeds: all.filter(scope) });
       }
       case "submit": {
         const what = String(b.what || "").trim().slice(0, 200), cat = Number(b.cat), lv = Number(b.lv);
@@ -113,6 +113,14 @@ export class Store extends DurableObject {
         const d = String(b.id).startsWith("d:") && await db.get(b.id);
         if (!d || d.by !== mine || d.status !== "wait" || d.media) fail("ยกเลิกไม่ได้", 403);
         await this.dropDeed(d.id); return ok();
+      }
+      case "profile": {
+        const u = !admin && await db.get("u:" + mine), av = String(b.avatar || "");
+        if (!u || (av && (av.length > 150000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(av)))) fail("บันทึกโปรไฟล์ไม่ได้");
+        u.bio = String(b.bio || "").trim().slice(0, 120);
+        if (!u.full) u.full = String(b.full || "").trim().slice(0, 60);
+        if (av) u.avatar = av;
+        await db.put("u:" + mine, u); return ok();
       }
       case "changePw": {
         const u = !admin && await db.get("u:" + mine), np = String(b.next || "");

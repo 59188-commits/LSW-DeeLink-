@@ -25,6 +25,7 @@ nav button{flex:1;background:none;border:0;color:#b9b8e0;font-size:.72rem;paddin
 #intro ol,#intro ul{padding-left:20px}#intro h2{margin:0 0 6px}
 .logos{display:flex;gap:12px;align-items:center;justify-content:center;background:#fff;border-radius:20px;padding:12px}.logos img{margin:0;max-height:90px}.logos img:last-child{max-width:60%}
 .wc{margin:0 auto;max-height:70px}
+header img{border-radius:50%;object-fit:cover}.pf{text-align:center}.pf img{width:112px;height:112px;border-radius:50%;object-fit:cover;margin:0 auto 8px}
 [hidden]{display:none!important}
 </style></head><body><section id="intro" hidden aria-label="วิธีใช้และข้อตกลง"><div>
 <div class="logos"><img src="/seal.png" alt="ตราโรงเรียนหล่มสักวิทยาคม"><img src="/world-class.jpg" alt="World-Class Standard School"></div>
@@ -41,7 +42,7 @@ nav button{flex:1;background:none;border:0;color:#b9b8e0;font-size:.72rem;paddin
 <li>ถ่ายติดผู้อื่นต้องได้รับอนุญาตก่อน</li>
 <li>ห้ามใช้บัญชีผู้อื่นหรือบอกรหัสผ่านแก่ใคร</li></ul></div>
 <div class="card"><h2>ข้อมูลส่วนบุคคล</h2><ul>
-<li>ระบบเก็บชื่อผู้ใช้ ชื่อ-นามสกุล ชั้น/ห้อง รายการความดี และรูปหรือวิดีโอที่แนบ</li>
+<li>ระบบเก็บชื่อผู้ใช้ ชื่อ-นามสกุล ชั้น/ห้อง รายการความดี รูปโปรไฟล์ และรูปหรือวิดีโอที่แนบ</li>
 <li>หลักฐานเห็นได้เฉพาะเจ้าของ ครูที่ดูแล และผู้ดูแลระบบ</li>
 <li>แต้มรวมรายห้องแสดงให้ผู้ใช้ทุกคนเห็น</li>
 <li>นักเรียนควรแจ้งผู้ปกครองก่อนใช้งาน ขอแก้ไขหรือลบข้อมูลได้ที่ครูผู้ดูแล</li></ul></div>
@@ -104,7 +105,8 @@ function views(){
   const {me,deeds,rank:r,orders,rewards,students,users}=S,st=me.role==="student",ad=me.role==="admin";
   const bal=deeds.reduce((a,d)=>a+d.points,0)-orders.filter(o=>o.status!=="no"&&st).reduce((a,o)=>a+o.cost,0);
   const board=`<h2>อันดับห้อง</h2>${S.rooms.slice(0,10).map(x=>row(`<i class="medal n${x.pos}">${x.pos}</i><b>${esc(x.room)}</b>`,`<span class="pt">${x.p} แต้ม</span>`)).join("")||none}`;
-  const account=`${ad?"":`<h2>เปลี่ยนรหัสผ่าน</h2><form class="card" data-f="changePw"><input name="password" type="password" required placeholder="รหัสเดิม"><input name="next" type="password" required minlength="8" placeholder="รหัสใหม่ 8 ตัวขึ้นไป"><button class="main">บันทึกรหัสใหม่</button></form>`}<p style="margin-top:12px">${btn("out","","ออกจากระบบ")}</p>`;
+  const profile=ad?"":`<h2>โปรไฟล์ของฉัน</h2><div class="card pf"><img src="${esc(me.avatar||"/seal.png")}" alt="รูปโปรไฟล์"><b>${esc(me.full||me.name)}</b><small>${st?"นักเรียน":"ครู"} ${esc(me.room||"")}</small><p>${esc(me.bio||"")}</p>${st?`<small>${NEED_T[NEED_T.findLastIndex(t=>r.total>=t[0])][1]}, ${r.total} แต้ม, ความดีสำเร็จ ${deeds.filter(d=>d.status==="ok").length} รายการ</small>`:""}</div><form class="card" data-f="profile"><label>เปลี่ยนรูปโปรไฟล์<input name="pic" type="file" accept="image/*"></label><input name="full" maxlength="60" value="${esc(me.full||"")}" ${me.full?"readonly":""} placeholder="ชื่อ-นามสกุลจริง (ตั้งได้ครั้งเดียว)"><input name="bio" maxlength="120" value="${esc(me.bio||"")}" placeholder="คติประจำใจ"><button class="main">บันทึกโปรไฟล์</button></form>`;
+  const account=profile+`${ad?"":`<h2>เปลี่ยนรหัสผ่าน</h2><form class="card" data-f="changePw"><input name="password" type="password" required placeholder="รหัสเดิม"><input name="next" type="password" required minlength="8" placeholder="รหัสใหม่ 8 ตัวขึ้นไป"><button class="main">บันทึกรหัสใหม่</button></form>`}<p style="margin-top:12px">${btn("out","","ออกจากระบบ")}</p>`;
   const ol=orders.slice().reverse().map(o=>row(`<b>${esc(o.item)}</b><small>${esc(o.name)} ${esc(o.room)}, ${{wait:"รอรับของ",ok:"รับแล้ว",no:"ยกเลิก"}[o.status]}</small>`,!st&&o.status==="wait"?btn("give1",o.id,"มอบแล้ว","main")+" "+btn("give0",o.id,"ยกเลิก"):`<span class="pt">${o.cost}</span>`)).join("")||none;
   if(st){const i=NEED_T.findLastIndex(t=>r.total>=t[0]),n=NEED_T[i+1],pct=n?(r.total-NEED_T[i][0])/(n[0]-NEED_T[i][0])*100:100;
     const count={};deeds.forEach(d=>d.status==="ok"&&(count[d.cat]=(count[d.cat]||0)+1));
@@ -126,7 +128,7 @@ async function load(){try{S=await api("state")}catch{S=null}
   $("#app").hidden=!S;$("#login").hidden=!!S||!$("#signup").hidden;if(!S){$("#who").textContent="LSW DeeLink";$("#total").textContent="สมุดความดีออนไลน์";$("#emblem").src="/seal.png";$("#view").innerHTML="";tab="";return}
   $("#signup").hidden=true;const me=S.me,t=S.rank?.total;$("#who").textContent=me.name;
   $("#total").textContent=me.role==="student"?`${me.room} · ${t} แต้ม`:me.role==="teacher"?"ครู "+(me.room||"ทุกห้อง"):"ผู้ดูแลระบบ";
-  $("#emblem").src=`/ranks/${me.role==="student"?NEED_T.findLastIndex(x=>t>=x[0])+1:4}.svg`;render()}
+  $("#emblem").src=me.avatar||`/ranks/${me.role==="student"?NEED_T.findLastIndex(x=>t>=x[0])+1:4}.svg`;render()}
 const run=async(fn,done="")=>{try{await fn();say(done);await load()}catch(e){say(e.message)}};
 $("#login").onsubmit=e=>{e.preventDefault();run(async()=>{await api("login",{name:$("#ln").value,password:$("#lp").value});$("#lp").value=""})};
 const page=r=>{$("#signup").hidden=!r;$("#login").hidden=r;say("")};$("#toReg").onclick=()=>page(true);$("#back").onclick=()=>page(false);
@@ -137,6 +139,8 @@ $("#view").addEventListener("submit",e=>{e.preventDefault();const f=e.target,a=f
     if(a==="deed"){say("กำลังส่ง...");const file=await shrink(v.file);const {id}=await api("submit",{what:v.what,where:v.where,cat,lv:+v.lv});
       const r=await fetch("/media?id="+encodeURIComponent(id),{method:"PUT",headers:{"content-type":file.type},body:file}).catch(()=>null);
       if(!r?.ok){await api("cancel",{id});throw new Error("แนบไฟล์ไม่สำเร็จ")}}
+    else if(a==="profile"){let avatar="";if(v.pic.size){const img=await createImageBitmap(v.pic),n=Math.min(img.width,img.height),c=document.createElement("canvas");c.width=c.height=256;c.getContext("2d").drawImage(img,(img.width-n)/2,(img.height-n)/2,n,n,0,0,256,256);avatar=c.toDataURL("image/jpeg",.8)}
+      await api("profile",{avatar,full:v.full,bio:v.bio})}
     else await api(a,{...v,cat,cost:+v.cost,stock:+v.stock,cap:+v.cap});
   }finally{b.disabled=false}},"บันทึกแล้ว")});
 $("#app").addEventListener("click",e=>{
