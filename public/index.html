@@ -31,7 +31,7 @@ img,video{display:block;max-width:100%;max-height:260px;margin-top:8px;border-ra
 .no{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#34548c;font-style:normal;margin-right:10px}
 .n1{background:var(--gold);color:#3b2600}.n2{background:#d7e0ee;color:#1c345f}.n3{background:#d98b52;color:#2b1300}
 .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-.tiles button{width:100%}.tiles b{display:block;color:var(--gold);font-weight:600}
+.tiles button{width:100%;padding:8px 6px;line-height:1.35}.tiles b{display:block;color:var(--gold);font-weight:600}
 .tiles button[aria-pressed=true]{border-color:var(--green);background:#14583f}
 .hero{background:var(--panel);border:3px solid var(--gold);border-radius:24px;padding:18px;text-align:center;box-shadow:0 6px 0 #0a1630}
 .hero img{width:128px;height:128px;margin:0 auto}
@@ -69,11 +69,11 @@ nav button{flex:1;max-width:140px;padding:10px 4px}nav button[aria-pressed=true]
 <div id="app" hidden>
 <div data-p="send">
 <section id="student" hidden><h2>ส่งความดี</h2>
-<form id="f"><textarea id="what" required maxlength="200" rows="3" placeholder="ทำอะไรมา"></textarea>
+<form id="f"><label>เลือกหมวดความดี</label><div class="tiles" id="tiles"></div><select id="cat" aria-label="หมวด" hidden></select><textarea id="what" required maxlength="200" rows="3" placeholder="ทำอะไรมา"></textarea>
 <input id="where" required maxlength="80" placeholder="สถานที่ เช่น โรงอาหาร">
 <label>รูปถ่ายหรือวิดีโอหลักฐาน (วิดีโอไม่เกิน 20 MB)
 <input id="file" type="file" accept="image/*,video/*" required></label>
-<div class="tiles" id="tiles"></div><select id="cat" aria-label="หมวด" hidden></select>
+
 <select id="lv" aria-label="ระดับ"><option value="1">ทั่วไป (×1)</option><option value="1.5">ใช้แรงมาก (×1.5)</option><option value="2">ส่งผลต่อส่วนรวม (×2)</option></select>
 <button class="main">ส่งให้ครูตรวจ</button></form></section>
 </div>
@@ -97,7 +97,7 @@ nav button{flex:1;max-width:140px;padding:10px 4px}nav button[aria-pressed=true]
 </div>
 </main>
 <script>
-const CATS=["จิตอาสา","รักษาความสะอาด","ซื่อสัตย์","วิชาการ","สิ่งแวดล้อม"],LABEL={wait:"รอครูตรวจ",ok:"อนุมัติแล้ว",no:"ตีกลับ"};
+const CATS=["จิตอาสา","รักษาความสะอาด","ซื่อสัตย์","วิชาการ","สิ่งแวดล้อม","ช่วยเหลือครู","ช่วยเหลือเพื่อน","มีวินัย ตรงต่อเวลา","มารยาทดี","กตัญญู","บริจาคสิ่งของ","บำเพ็ญประโยชน์ชุมชน","ประหยัดพลังงาน","กีฬา","ศิลปะ ดนตรี วัฒนธรรม","ศาสนาและคุณธรรม","ผู้นำกิจกรรม","ดูแลความปลอดภัย","สร้างชื่อเสียงให้โรงเรียน"],LABEL={wait:"รอครูตรวจ",ok:"อนุมัติแล้ว",no:"ตีกลับ"};
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 $("#lr").innerHTML=$("#arm").innerHTML='<option value="">เลือกชั้น/ห้อง</option>'+[1,2,3,4,5,6].flatMap(l=>Array.from({length:l<4?11:12},(_,r)=>`<option>ม.${l}/${r+1}</option>`)).join("");
 $("#cat").innerHTML=CATS.map((c,i)=>`<option value="${i}">${c}</option>`).join("");
@@ -119,7 +119,7 @@ function tabs(t){if(!t.some(x=>x[0]===tab))tab=t[0][0];
   $("#nav").innerHTML=t.map(x=>`<button data-t="${x[0]}" aria-pressed="${x[0]===tab}">${x[1]}</button>`).join("");
   document.querySelectorAll("[data-p]").forEach(e=>e.hidden=e.dataset.p!==tab)}
 $("#app").addEventListener("click",e=>{const t=e.target.closest("[data-t]");if(!t)return;tab=t.dataset.t;tabs([...$("#nav").children].map(b=>[b.dataset.t,b.textContent]));scrollTo(0,0)});
-function tiles(){$("#tiles").innerHTML=CATS.map((c,i)=>`<button type="button" data-c="${i}" aria-pressed="${+$("#cat").value===i}">${c}<b>+${[5,4,8,3,5][i]} แต้ม</b></button>`).join("")}
+function tiles(){$("#tiles").innerHTML=CATS.map((c,i)=>`<button type="button" data-c="${i}" aria-pressed="${+$("#cat").value===i}">${c}<b>+${[5,4,8,3,5,4,4,3,3,5,6,8,3,4,4,4,5,5,10][i]} แต้ม</b></button>`).join("")}
 $("#tiles").onclick=e=>{const b=e.target.closest("[data-c]");if(b){$("#cat").value=b.dataset.c;tiles()}};
 new MutationObserver(()=>{clearTimeout(window.tm);window.tm=setTimeout(()=>$("#msg").textContent="",4000)}).observe($("#msg"),{childList:true});
 const NEED=150;let certKey="";

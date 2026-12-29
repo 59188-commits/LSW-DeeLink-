@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-const CATS = [5, 4, 8, 3, 5], ADMIN = "safe";
+const CATS = [5,4,8,3,5,4,4,3,3,5,6,8,3,4,4,4,5,5,10], ADMIN = "safe";
 const enc = new TextEncoder();
 const CHUNK = 1 << 20, MAX = 20 * CHUNK, TYPES = ["image/jpeg", "video/mp4", "video/quicktime", "video/webm"];
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
